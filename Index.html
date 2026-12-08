@@ -1,0 +1,1641 @@
+<!-- BU Law Bulk User Processor
+     Frontend built from the "Bulk User Processor Prototype" Claude Design file.
+     Design system: Bulk Editor UI Kit (tokens + component classes, inlined below —
+     Apps Script blocks external CDNs, so nothing here is fetched at runtime).
+     Screens: search home -> results -> request modal -> confirm -> sent. -->
+<style>
+/* ===================================================================== */
+/* Bulk Editor UI Kit — tokens + component styles (from _ds_bundle.css).  */
+/* The prototype pins the app to the light theme, so only light tokens    */
+/* are emitted. Brand is overridden to BU red immediately after.          */
+/* ===================================================================== */
+:root, :root[data-theme="light"] {
+  color-scheme: light;
+  --paper:#eceef2; --surface:#fbfbfd; --surface-2:#f4f5f8; --sunken:#eceef2;
+  --ink:#1d1d1f; --ink-2:#424245; --ink-3:#7a7a7a;
+  --rule:#dcdee3; --rule-2:#ebedf1;
+  --brand:#0066cc; --brand-focus:#0071e3;
+  --ok:#248a3d;   --ok-bg:#eef8f1;   --ok-line:#cde9d6;
+  --warn:#a05a00; --warn-bg:#fdf3e6; --warn-line:#f0dcbb;
+  --bad:#d70015;  --bad-bg:#fdeff0;  --bad-line:#f5cdd1;
+  --f1:#0066cc; --f1-wash:#d9e8f9; --f1-tint:#eff5fc;
+  --f2:#248a3d; --f2-wash:#d7ecdc; --f2-tint:#eef8f1;
+  --f3:#b25000; --f3-wash:#f6e1ca; --f3-tint:#fbf3e9;
+  --f4:#8944ab; --f4-wash:#ecdcf3; --f4-tint:#f7f1fa;
+  --shadow-1:0 0 0 0 transparent;
+  --shadow-2:0 1px 3px rgba(0,0,0,.05);
+  --shadow-3:3px 5px 30px rgba(0,0,0,.22);
+  --r:18px; --r-sm:11px; --r-xs:5px; --pill:9999px;
+  --ui:"SF Pro Text",-apple-system,BlinkMacSystemFont,system-ui,"Segoe UI",
+       Roboto,"Helvetica Neue",Arial,sans-serif;
+  --display:"SF Pro Display",-apple-system,BlinkMacSystemFont,system-ui,
+       "Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+  --mono:ui-monospace,"SF Mono","Cascadia Mono","Segoe UI Mono",Menlo,
+         Consolas,"Liberation Mono",monospace;
+}
+
+/* --- prototype accent override: BU red replaces the kit's blue --------- */
+:root, :root[data-theme="light"] {
+  --brand:#CC0000; --brand-focus:#a30000;
+  --f1:#CC0000;
+  --f1-wash:color-mix(in srgb, #CC0000 18%, var(--surface));
+  --f1-tint:color-mix(in srgb, #CC0000 8%, var(--surface));
+}
+
+* { box-sizing: border-box; }
+body {
+  margin:0; background:var(--paper);
+  font-family:var(--ui); color:var(--ink);
+  -webkit-font-smoothing:antialiased;
+}
+a { color:var(--brand); }
+a:hover { color:var(--brand-focus); }
+:focus-visible { outline:2px solid var(--brand-focus); outline-offset:2px; border-radius:3px; }
+.lbl { font-size:0.7rem; font-weight:700; letter-spacing:.1em;
+       text-transform:uppercase; color:var(--ink-3); }
+.mono { font-family:var(--mono); font-variant-numeric:tabular-nums; }
+.muted { color:var(--ink-3); }
+
+/* ----------------------------- BUTTONS -------------------------------- */
+.btn {
+  font-family:var(--ui); font-size:0.84375rem; font-weight:500; cursor:pointer;
+  border-radius:var(--pill); padding:8px 16px; border:1px solid transparent;
+  display:inline-flex; align-items:center; gap:7px; white-space:nowrap;
+  transition:background .12s ease, border-color .12s ease, opacity .12s ease;
+}
+.btn-ghost { background:var(--surface); border-color:var(--rule); color:var(--brand); }
+.btn-ghost:hover:not(:disabled) { background:var(--surface-2); border-color:var(--ink-3); }
+.btn-primary { background:var(--brand); color:#fff; border-color:var(--brand); }
+.btn-primary:hover:not(:disabled) { background:var(--brand-focus); border-color:var(--brand-focus); }
+.btn-primary:disabled { background:var(--rule); border-color:var(--rule);
+  color:var(--ink-3); cursor:not-allowed; }
+.btn-ghost:disabled { color:var(--ink-3); cursor:not-allowed; opacity:.6; }
+.btn-lg { font-size:0.875rem; padding:11px 22px; }
+.btn-sm { padding:4px 10px; font-size:0.77rem; }
+
+/* ------------------------------- CARD --------------------------------- */
+.card {
+  background:var(--surface); border:1px solid var(--rule); border-radius:var(--r);
+  padding:clamp(22px, 1.8vw, 36px); margin-bottom:clamp(14px, 1.2vw, 22px);
+}
+.card > p, .card .prose { max-width:78ch; }
+.step { display:flex; align-items:center; gap:11px; margin:0 0 15px; }
+.num {
+  flex:0 0 28px; height:28px; border-radius:var(--r-xs); background:var(--ink);
+  color:var(--paper); font-family:var(--mono); font-size:0.79rem; font-weight:700;
+  display:grid; place-items:center;
+}
+.step h2 { font-family:var(--display); font-size:1.0625rem; margin:0; font-weight:600;
+           letter-spacing:-.374px; flex:1 1 auto; }
+.step h2 .sub { font-size:0.8125rem; color:var(--ink-3); font-weight:400; margin-left:3px; }
+.step .sp { flex:1 1 auto; }
+
+/* ------------------------------ FIELDS -------------------------------- */
+label.fl { display:block; font-size:0.79rem; font-weight:650; margin-bottom:5px; }
+label.fl .hint { font-weight:400; color:var(--ink-3); }
+select, input[type=text], input[type=email], textarea {
+  width:100%; font-family:var(--ui); font-size:0.84375rem; color:var(--ink);
+  background:var(--surface); border:1px solid var(--rule);
+  border-radius:var(--r-sm); padding:9px 11px;
+}
+select:hover, input:hover:not([readonly]) { border-color:var(--ink-3); }
+select:focus, input:focus, textarea:focus {
+  outline:none; border-color:var(--f1);
+  box-shadow:0 0 0 3px color-mix(in srgb, var(--f1) 18%, transparent);
+}
+input[readonly] { background:var(--sunken); color:var(--ink-2); cursor:default; }
+.field-error { color:var(--bad); font-size:0.77rem; margin-top:5px; display:none; }
+.field-error.show { display:block; }
+.field-note { font-size:0.77rem; color:var(--ink-3); margin-top:6px; }
+
+/* ------------------------------- PILLS -------------------------------- */
+.pill { display:inline-block; font-size:0.66rem; font-weight:700; letter-spacing:.06em;
+  text-transform:uppercase;
+  padding:2px 7px; border-radius:20px; white-space:nowrap; border:1px solid transparent; }
+.pill-ready   { background:var(--ok-bg);   color:var(--ok);    border-color:var(--ok-line); }
+.pill-attn    { background:var(--warn-bg); color:var(--warn);  border-color:var(--warn-line); }
+.pill-blocked { background:var(--bad-bg);  color:var(--bad);   border-color:var(--bad-line); }
+.pill-built   { background:var(--sunken);  color:var(--ink-3); border-color:var(--rule); }
+
+/* --------------------------- SEGMENTED -------------------------------- */
+/* flex-wrap so the picker survives a spreadsheet with many term tabs —
+   the number of terms is whatever the sheet has, not a fixed 2 or 3. */
+.seg { display:inline-flex; flex-wrap:wrap; background:var(--sunken); border-radius:var(--r-sm);
+       padding:2px; gap:2px; border:1px solid var(--rule-2); max-width:100%; }
+.seg-btn { border:none; background:none; font-family:var(--ui); font-size:0.79rem;
+  font-weight:600; color:var(--ink-2); padding:5px 11px; border-radius:var(--r-xs);
+  cursor:pointer; display:inline-flex; align-items:center; gap:6px; }
+.seg-btn:hover { color:var(--ink); }
+.seg-btn.active { background:var(--surface); color:var(--ink); box-shadow:var(--shadow-1); }
+.seg-n { opacity:.55; font-variant-numeric:tabular-nums; }
+
+/* -------------------------------- KBD --------------------------------- */
+.kbd { font-family:var(--ui); font-size:0.79rem; font-weight:600; background:var(--surface);
+  border:1px solid var(--rule); border-bottom-width:2px; border-radius:var(--r-xs);
+  padding:7px 12px; color:var(--ink-2); }
+
+/* ===================================================================== */
+/* Prototype layout (from the .dc.html <style> block)                     */
+/* ===================================================================== */
+.se{min-height:100vh;box-sizing:border-box;background:var(--paper);display:flex;flex-direction:column}
+.se-home{align-items:center;justify-content:center;padding:60px 24px 100px;gap:22px}
+.se-word{font-family:var(--display);font-size:2rem;font-weight:650;letter-spacing:-.6px;display:flex;align-items:baseline;gap:10px;margin:0}
+.se-word .lbl{color:var(--brand);font-size:.72rem}
+.se-sub{margin:-10px 0 0;color:var(--ink-3);font-size:.9rem;text-align:center;max-width:52ch}
+.se-box{width:600px;max-width:100%;box-sizing:border-box;display:flex;align-items:center;gap:12px;background:var(--surface);border:1px solid var(--rule);border-radius:var(--pill);padding:10px 20px;box-shadow:var(--shadow-3)}
+.se-box:focus-within{border-color:var(--brand);box-shadow:0 0 0 3px var(--f1-wash)}
+.se-box .ic{color:var(--ink-3);font-size:1rem}
+.se-box input{flex:1 1 auto;min-width:0;border:none!important;background:none!important;box-shadow:none!important;padding:6px 0!important;font-size:1rem;font-family:var(--ui);color:var(--ink);outline:none}
+.se-box .clr{color:var(--ink-3);cursor:pointer;font-size:1rem;padding:2px 6px;border-radius:50%}
+.se-box .clr:hover{background:var(--sunken)}
+.se-bar{display:flex;align-items:center;gap:18px;padding:14px 28px;border-bottom:1px solid var(--rule);background:var(--surface);flex-wrap:wrap;position:sticky;top:0;z-index:3}
+.se-bar .se-word{font-size:1.15rem;letter-spacing:-.3px;cursor:pointer}
+.se-bar .se-box{width:420px;padding:5px 16px;box-shadow:none}
+.se-bar .se-box input{font-size:.92rem}
+.se-body{display:grid;grid-template-columns:minmax(0,720px);gap:28px;padding:22px 28px 48px;align-items:start}
+.ov{position:fixed;inset:0;background:color-mix(in srgb,var(--ink) 38%,transparent);display:grid;place-items:center;padding:24px;z-index:20;animation:ovin .18s ease-out}
+@keyframes ovin{from{opacity:0}to{opacity:1}}
+@keyframes kpin{from{opacity:0;transform:translateY(10px) scale(.985)}to{opacity:1;transform:none}}
+/* max-width:100% is a no-op here: .ov is a centering grid, so the track sizes
+   to the 420px max-content. Clamp against the viewport instead. */
+.ov .kp{position:static;width:min(420px, calc(100vw - 48px));max-height:calc(100vh - 48px);overflow:auto;animation:kpin .22s ease-out}
+.ov .card{margin:0}
+.kp input[type="text"]{box-sizing:border-box;width:100%;max-width:100%}
+.kp .actions>*{flex:1 1 auto}
+.kp .actions>*:only-child{width:100%;justify-content:center}
+.se-stats{font-size:.77rem;color:var(--ink-3);margin:0 0 6px}
+.res{padding:14px 14px 16px;margin:0 -14px;border-bottom:1px solid var(--rule-2);cursor:pointer;border-radius:var(--r-sm);border:1px solid transparent;border-bottom-color:var(--rule-2)}
+.res:hover{background:var(--surface-2)}
+.res.sel{background:var(--surface);border-color:var(--rule);box-shadow:var(--shadow-1)}
+/* Keyboard cursor: distinct from .sel (which means "this request's course"). */
+.res.active{background:var(--surface-2);border-color:var(--f3);outline:2px solid var(--f3);outline-offset:-2px}
+.res .crumb{font-size:.72rem;color:var(--ink-3);font-family:var(--mono);margin-bottom:3px}
+.res .t{font-family:var(--display);font-size:1.05rem;font-weight:600;color:var(--brand);margin:0 0 4px;letter-spacing:-.2px}
+.res .t mark{background:none;color:inherit;text-decoration:underline;text-decoration-color:var(--f3);text-decoration-thickness:2px}
+.res .snip{font-size:.82rem;color:var(--ink-2);margin:0 0 8px;line-height:1.5}
+/* One list per course, always running down — never wrapping into a second
+   column once a course passes four sections. */
+.res .links{display:grid;grid-template-columns:minmax(0,1fr);gap:4px;padding-left:14px;border-left:2px solid var(--rule)}
+.res .links a{font-size:.79rem;text-decoration:none;display:flex;gap:8px;align-items:baseline}
+.res .links a:hover b{text-decoration:underline}
+.res .links a b{font-family:var(--mono);font-weight:600}
+.res .links a span{color:var(--ink-3);font-size:.74rem}
+.res .links a.on b::after{content:" ✓";color:var(--ok)}
+.empty{padding:40px 0;color:var(--ink-3);font-size:.9rem;text-align:center}
+.rq-course{display:flex;flex-direction:column;gap:2px;padding:12px 14px;background:var(--sunken);border-radius:var(--r-sm)}
+.rq-course .mono{font-size:1.15rem;font-weight:600;letter-spacing:-.2px}
+.rq-course .rq-title{font-size:.82rem;color:var(--ink-2)}
+.rq-block{margin-top:18px}
+.sechead{display:flex;justify-content:space-between;align-items:center;margin:0 0 9px}
+.count{font-family:var(--mono);font-size:.77rem;color:var(--ink-3);font-variant-numeric:tabular-nums}
+.choices{display:flex;flex-wrap:wrap;gap:7px}
+.rq-roles{display:flex;flex-direction:column;gap:6px}
+.rq-role{display:flex;align-items:center;gap:10px;padding:9px 12px;border:1px solid var(--rule);border-radius:var(--r-sm);background:var(--surface);font-size:.84375rem;cursor:pointer}
+.rq-role:hover{border-color:var(--ink-3)}
+.rq-role .n{flex:1 1 auto;font-weight:600}
+.rq-role .x{color:var(--ink-3);font-size:1.05rem;line-height:1;cursor:pointer;padding:0 4px}
+.rq-role .x:hover{color:var(--bad)}
+.rq-role.open{display:block;border-color:var(--brand);cursor:default}
+.rq-role.open textarea{box-sizing:border-box;width:100%;max-width:100%;display:block;min-height:72px;margin-top:8px;font-family:var(--mono);font-size:.8rem;line-height:1.5;resize:vertical}
+.rq-role-hd{display:flex;align-items:center;justify-content:space-between}
+.rq-role.add{border-style:dashed;background:none}
+.rq-role.add .n{color:var(--brand);font-weight:500}
+.rq-role.add .choices{flex:1 1 auto}
+.status{display:flex;align-items:center;gap:10px;margin-top:8px;font-size:.8rem;color:var(--ink-3)}
+.actions{display:flex;gap:11px;align-items:center;margin-top:16px;flex-wrap:wrap}
+.blocker{font-size:.77rem;color:var(--ink-3);margin-top:8px;text-align:center}
+.shell{max-width:680px;width:100%;margin:0 auto;padding:28px 30px 60px;box-sizing:border-box}
+.mast{margin:0 0 20px}
+.mast .bar{height:4px;width:44px;background:var(--brand);border-radius:2px;margin-bottom:12px}
+.mast h1{font-family:var(--display);font-size:1.35rem;margin:0 0 3px;letter-spacing:-.3px;font-weight:650}
+.mast p{margin:0;color:var(--ink-3);font-size:.84rem}
+.card{margin-bottom:12px}
+.done{text-align:center;padding:14px 0 6px}
+.done h2{font-family:var(--display);font-size:1.3rem;margin:14px 0 6px;letter-spacing:-.3px;font-weight:650}
+.done p{margin:0 0 6px;color:var(--ink-2);font-size:.84375rem}
+.sid{font-family:var(--mono);background:var(--sunken);padding:3px 9px;border-radius:var(--r-xs);font-size:.8rem}
+.tick{width:52px;height:52px;border-radius:50%;background:var(--ok-bg);border:1px solid var(--ok-line);color:var(--ok);display:grid;place-items:center;font-size:24px;margin:0 auto}
+.kbd-hint{display:flex;gap:8px;align-items:center;font-size:.77rem;color:var(--ink-3)}
+
+/* ===================================================================== */
+/* Additions: states the prototype had no data for (loading, errors,      */
+/* the unverified path) — styled from the same tokens.                    */
+/* ===================================================================== */
+.spinner{width:14px;height:14px;border:2px solid color-mix(in srgb,var(--ink) 16%,transparent);
+  border-top-color:var(--brand);border-radius:50%;display:inline-block;vertical-align:-2px;
+  animation:spin .7s linear infinite}
+.spinner.on-brand{border-color:rgba(255,255,255,.45);border-top-color:#fff}
+@keyframes spin{to{transform:rotate(360deg)}}
+.loading{display:flex;align-items:center;gap:9px;color:var(--ink-3);font-size:.84rem;padding:6px 0}
+.errbar{background:var(--bad-bg);border:1px solid var(--bad-line);color:var(--bad);
+  border-radius:var(--r-sm);padding:10px 13px;font-size:.8rem;margin:12px 0}
+.warnbar{background:var(--warn-bg);border:1px solid var(--warn-line);color:var(--warn);
+  border-radius:var(--r-sm);padding:10px 13px;font-size:.8rem;margin:0 0 12px}
+.empty .actions{justify-content:center}
+.rq-unver textarea{box-sizing:border-box;width:100%;max-width:100%;display:block;min-height:76px;
+  font-family:var(--mono);font-size:.8rem;line-height:1.5;resize:vertical}
+.res .links.none{border-left-color:transparent;padding-left:0;color:var(--ink-3);font-size:.74rem;display:block}
+
+/* --- review: the people being submitted, grouped by role ---------------- */
+.rgroup{border:1px solid var(--rule);border-radius:var(--r-sm);overflow:hidden;margin-bottom:10px}
+.rgroup:last-of-type{margin-bottom:0}
+.rgroup-hd{display:flex;align-items:center;gap:10px;padding:9px 12px;
+  background:var(--sunken);border-bottom:1px solid var(--rule)}
+.rgroup-hd .rname{flex:1 1 auto;font-weight:650;font-size:.84375rem}
+.people{display:flex;flex-wrap:wrap;gap:6px;padding:12px}
+.person{display:inline-flex;align-items:baseline;gap:4px;max-width:100%;
+  background:var(--surface-2);border:1px solid var(--rule-2);border-radius:var(--pill);
+  padding:4px 11px;font-size:.79rem}
+.person .u{font-family:var(--mono);font-weight:600;overflow-wrap:anywhere}
+.person .d{font-family:var(--mono);font-size:.72rem;opacity:.85;overflow-wrap:anywhere}
+/* The one thing worth spotting in a list of forty: an address off-domain. */
+.person.foreign{background:var(--warn-bg);border-color:var(--warn-line);color:var(--warn)}
+@media (max-width:640px){
+  .ov{padding:12px}
+  .ov .kp{width:calc(100vw - 24px);max-height:calc(100vh - 24px)}
+  .ov .card{padding:18px}
+  .se-bar{gap:10px;padding:12px 16px}
+  .se-bar .se-box{width:100%;order:2}
+  .se-body{padding:18px 16px 40px}
+  .shell{padding:20px 16px 48px}
+}
+</style>
+
+<div id="root"></div>
+
+<script>
+(function () {
+  'use strict';
+
+  // =====================================================================
+  // Tiny DOM helper. Real listeners, not inline onclick — nothing depends
+  // on window globals staying in sync with rendered list indices.
+  // =====================================================================
+  function h(tag, props) {
+    var e = document.createElement(tag), i, k, v;
+    if (props) for (k in props) {
+      if (!Object.prototype.hasOwnProperty.call(props, k)) continue;
+      v = props[k];
+      if (v == null || v === false) continue;
+      if (k === 'class') e.className = v;
+      else if (k.slice(0, 2) === 'on') e.addEventListener(k.slice(2).toLowerCase(), v);
+      else if (v === true) e.setAttribute(k, '');
+      else e.setAttribute(k, v);
+    }
+    for (i = 2; i < arguments.length; i++) add(e, arguments[i]);
+    return e;
+  }
+  function add(parent, c) {
+    if (c == null || c === false || c === true) return;
+    if (Array.isArray(c)) { c.forEach(function (x) { add(parent, x); }); return; }
+    parent.appendChild(c.nodeType ? c : document.createTextNode(String(c)));
+  }
+  function clear(node) { while (node.firstChild) node.removeChild(node.firstChild); }
+  function $(id) { return document.getElementById(id); }
+
+  // =====================================================================
+  // Bulk Editor UI Kit components, reproduced as static DOM.
+  // Element types and class strings match the compiled kit exactly.
+  // =====================================================================
+  function Button(o) {
+    var cls = ['btn',
+      o.variant === 'primary' ? 'btn-primary' : 'btn-ghost',
+      o.size === 'sm' ? 'btn-sm' : (o.size === 'lg' ? 'btn-lg' : ''),
+      o.cls || ''].filter(Boolean).join(' ');
+    return h('button', {
+      type: 'button', 'class': cls, id: o.id,
+      disabled: !!o.disabled, style: o.style,
+      title: o.title, onclick: o.onClick
+    }, o.children != null ? o.children : o.label);
+  }
+  function Card(o) {
+    var head = null;
+    if (o.step != null || o.title) {
+      head = h('div', { 'class': 'step' },
+        o.step != null ? h('span', { 'class': 'num' }, o.step) : null,
+        o.title ? h('h2', null, o.title,
+          o.sub ? h('span', { 'class': 'sub' }, o.sub) : null) : null,
+        h('span', { 'class': 'sp' }),
+        o.actions || null);
+    }
+    return h('section', { 'class': ['card', o.cls || ''].filter(Boolean).join(' ') },
+      head, o.children);
+  }
+  function Pill(status, text) {
+    return h('span', { 'class': 'pill pill-' + status }, text);
+  }
+  function Kbd(text) { return h('span', { 'class': 'kbd' }, text); }
+  function Field(o) {
+    return h('div', null,
+      h('label', { 'class': 'fl' }, o.label || '', ' ',
+        o.hint ? h('span', { 'class': 'hint' }, o.hint) : null),
+      o.children,
+      o.error ? h('div', { 'class': 'field-error show' }, o.error)
+              : (o.note ? h('div', { 'class': 'field-note' }, o.note) : null));
+  }
+  function Seg(o) {
+    return h('div', { 'class': 'seg', role: 'tablist' }, o.options.map(function (op) {
+      return h('button', {
+        type: 'button', role: 'tab',
+        'aria-selected': op.value === o.value ? 'true' : 'false',
+        'class': ['seg-btn', op.value === o.value ? 'active' : ''].filter(Boolean).join(' '),
+        onclick: o.onChange ? function () { o.onChange(op.value); } : null
+      }, op.label, op.count != null ? h('span', { 'class': 'seg-n' }, op.count) : null);
+    }));
+  }
+
+  // =====================================================================
+  // State
+  // =====================================================================
+  var S = {
+    boot: null,          // getBootstrap(): {title, roles, domain, submitter, notify}
+    terms: [],           // getTerms(): [{sheet, season, year, label}]
+    term: null,          // the selected term object (sheet name is what the server wants)
+    bootError: '',
+    screen: 'search',    // 'search' | 'confirm' | 'sent'
+    query: '',
+    typed: '',           // what the user typed when the course was picked ("As typed" in the email)
+    results: [],
+    total: 0,
+    searching: false,
+    searchError: '',   // the search itself failed — results are unknown
+    courseError: '',   // a specific course failed to load — results are still valid
+    course: null,        // full Course from getCourseById
+    loadingCourse: '',
+    resultsFor: null,    // the query S.results actually answers
+    active: 0,           // keyboard-highlighted row in the results list
+    refreshing: false,   // reloading the server's course index
+    unverified: false,
+    unverifiedCode: '',
+    sectionsText: '',
+    secIdx: [],          // indices into course.sections — section_full can be blank, indices can't collide
+    roles: [],           // [{name, text, count, parsed, parsing}]
+    openRole: null,
+    notes: '',
+    formOpen: false,
+    reviewing: false,
+    sending: false,
+    sendError: '',
+    sent: null           // submitRequest result
+  };
+
+  var courseCache = {};  // "<sheet>|<course_id>" -> Course
+  var searchSeq = 0, courseSeq = 0, searchTimer = null, parseTimers = {};
+  var pendingEnter = false;   // Enter hit while a search was still in flight
+  var lastView = null;
+  var root = $('root');
+
+  function err(e) { return (e && e.message) ? e.message : String(e || 'Something went wrong.'); }
+
+  // role="button" earns focus and announces as a button, so Enter and Space
+  // have to work too — onclick alone leaves it inert for keyboard users.
+  function activateOnKey(fn) {
+    return function (e) {
+      if (e.key !== 'Enter' && e.key !== ' ' && e.key !== 'Spacebar') return;
+      e.preventDefault();
+      fn(e);
+    };
+  }
+
+  // =====================================================================
+  // Course-code normalisation, for highlighting only. All real matching
+  // happens server-side (norm_ / candidateKeys_ in Code.gs).
+  // =====================================================================
+  function norm(s) { return (s || '').toLowerCase().replace(/[\s\-_.]/g, ''); }
+
+  // Ported from the prototype: split a label into matched/unmatched runs.
+  function segments(label, q) {
+    var raw = (q || '').trim().toLowerCase();
+    if (!raw) return [{ t: label, m: false }];
+    var lower = label.toLowerCase();
+    var i = lower.indexOf(raw), len = raw.length;
+    if (i < 0) {
+      var cq = norm(q);
+      if (!cq) return [{ t: label, m: false }];
+      var map = [], comp = '', k, c;
+      for (k = 0; k < label.length; k++) {
+        c = label[k].toLowerCase();
+        if (!/[\s\-_.·]/.test(c)) { comp += c; map.push(k); }
+      }
+      var j = comp.indexOf(cq);
+      if (j < 0) return [{ t: label, m: false }];
+      i = map[j];
+      len = map[j + cq.length - 1] - i + 1;
+    }
+    return [
+      { t: label.slice(0, i), m: false },
+      { t: label.slice(i, i + len), m: true },
+      { t: label.slice(i + len), m: false }
+    ].filter(function (s) { return s.t; });
+  }
+
+  function highlight(label, q) {
+    return segments(label, q).map(function (s) {
+      return s.m ? h('mark', null, s.t) : h('span', null, s.t);
+    });
+  }
+
+  function plural(n, word) { return n + ' ' + word + (n === 1 ? '' : 's'); }
+
+  // "LAW JD 724 A1" -> "A1". Mirrors shortSection_ in Code.gs: section_full is
+  // spaced and built from course_number, NOT the hyphenated course_id.
+  function shortSection(full, course) {
+    if (!full) return '';
+    var cn = course && course.course_number;
+    if (cn && full.indexOf(cn) === 0) return full.slice(cn.length).trim() || full;
+    var parts = String(full).trim().split(/\s+/);
+    return parts[parts.length - 1];
+  }
+
+  // =====================================================================
+  // Server calls
+  // =====================================================================
+  function boot() {
+    google.script.run
+      .withSuccessHandler(function (b) { S.boot = b; render(); })
+      .withFailureHandler(function () {
+        // Roles must match CONFIG.ROLES byte-for-byte. If bootstrap fails we
+        // cannot guess them, so surface it rather than shipping a stale list.
+        S.bootError = 'Could not load app settings. Reload the page.';
+        render();
+      })
+      .getBootstrap();
+
+    google.script.run
+      .withSuccessHandler(function (terms) {
+        S.terms = terms || [];
+        if (!S.terms.length) {
+          S.bootError = 'No term tabs found in the spreadsheet. Tabs must be named like ' +
+                        'bu_law_fall_2026.';
+        } else {
+          S.term = S.terms[0];
+        }
+        render();
+      })
+      .withFailureHandler(function (e) { S.bootError = err(e); render(); })
+      .getTerms();
+  }
+
+  function runSearch() {
+    var q = S.query.trim();
+    if (!q) {
+      S.results = []; S.total = 0; S.searching = false;
+      S.resultsFor = ''; S.active = 0; pendingEnter = false;
+      patchResults(); return;
+    }
+    if (!S.term) return;
+    var seq = ++searchSeq;
+    // courseError refers to a course from the previous result set — a new
+    // search retires it along with those results.
+    S.searching = true; S.searchError = ''; S.courseError = '';
+    patchResults();
+    google.script.run
+      .withSuccessHandler(function (res) {
+        // Two guards: responses are not ordered, and the box may have moved on.
+        if (seq !== searchSeq) return;
+        if (S.query.trim() !== res.query) return;
+        S.results = res.results || [];
+        S.total = res.total || 0;
+        S.searching = false;
+        S.resultsFor = res.query;
+        patchResults();
+        // Enter pressed while this was still in flight: honour it now, against
+        // the results it was actually waiting for.
+        if (pendingEnter) { pendingEnter = false; enterPick(); }
+      })
+      .withFailureHandler(function (e) {
+        if (seq !== searchSeq) return;
+        pendingEnter = false;
+        S.searching = false; S.searchError = err(e);
+        patchResults();
+      })
+      .searchCourses(S.term.sheet, q, 10);
+  }
+
+  function scheduleSearch() {
+    clearTimeout(searchTimer);
+    searchTimer = setTimeout(runSearch, 160);
+  }
+
+  // Enter opens the highlighted row — but only once the results on screen are
+  // the results for what is currently typed. The debounce plus a round trip is
+  // easily longer than the gap between the last keystroke and Enter, so acting
+  // immediately used to open whichever course matched a PREFIX of the query.
+  function enterPick() {
+    if (!S.results.length) return;
+    var r = S.results[Math.max(0, Math.min(S.active, S.results.length - 1))];
+    pickCourse(r.course_id, null, r.preselect);
+  }
+  function resultsAreCurrent() {
+    return !S.searching && S.resultsFor === S.query.trim();
+  }
+
+  // sectionIdx, when given, is an INDEX into course.sections — not a
+  // section_full string. Two rows can share a section_full; indices cannot
+  // collide, so the index is what identifies "this one, not the other one".
+  function pickCourse(courseId, sectionIdx, preselect) {
+    var key = S.term.sheet + '|' + courseId;
+    // Responses are not ordered. Without this guard a slow earlier pick can
+    // land after a fast later one and silently swap the open request — and
+    // the user's sections with it.
+    var seq = ++courseSeq;
+    S.typed = S.query.trim() || courseId;
+    // This pick supersedes any earlier one, so no earlier row is still pending.
+    // (A cached hit returns below without ever going async.)
+    S.loadingCourse = '';
+    S.courseError = '';
+    if (courseCache[key]) { applyCourse(courseCache[key], sectionIdx, preselect); return; }
+    S.loadingCourse = courseId;
+    patchResults();
+    google.script.run
+      .withSuccessHandler(function (c) {
+        if (seq !== courseSeq) return;
+        S.loadingCourse = '';
+        if (!c) { S.courseError = 'Could not load that course. Try again.'; patchResults(); return; }
+        courseCache[key] = c;
+        applyCourse(c, sectionIdx, preselect);
+      })
+      .withFailureHandler(function (e) {
+        if (seq !== courseSeq) return;
+        S.loadingCourse = ''; S.courseError = err(e); patchResults();
+      })
+      .getCourseById(S.term.sheet, courseId);
+  }
+
+  function applyCourse(c, sectionIdx, preselect) {
+    var same = S.course && S.course.course_id === c.course_id;
+    if (!same) S.secIdx = [];
+    S.course = c;
+    S.unverified = false;
+    S.unverifiedCode = '';
+    S.sectionsText = '';
+    if (typeof sectionIdx === 'number' && c.sections[sectionIdx]) {
+      toggleSection(sectionIdx);
+    } else if (!same && preselect) {
+      // The server hands back a preselect STRING (it matched a typed section);
+      // ticking the first row that carries it is the best we can do.
+      toggleSectionByFull(preselect);
+    }
+    S.formOpen = true;
+    render();
+  }
+
+  function toggleSectionByFull(full) {
+    if (!S.course) return;
+    for (var i = 0; i < S.course.sections.length; i++) {
+      if (S.course.sections[i].section_full === full) { toggleSection(i); return; }
+    }
+  }
+  function toggleSection(i) {
+    var at = S.secIdx.indexOf(i);
+    if (at >= 0) S.secIdx.splice(at, 1); else S.secIdx.push(i);
+  }
+
+  function scheduleParse(roleName) {
+    clearTimeout(parseTimers[roleName]);
+    parseTimers[roleName] = setTimeout(function () { runParse(roleName); }, 180);
+  }
+
+  function runParse(roleName, done) {
+    var r = findRole(roleName);
+    if (!r) { if (done) done(); return; }
+    var text = r.text;
+    if (!text.trim()) {
+      r.parsed = null; r.count = 0; r.parsing = false;
+      patchCounts(); if (done) done();
+      return;
+    }
+    r.parsing = true;
+    google.script.run
+      .withSuccessHandler(function (res) {
+        var rr = findRole(roleName);
+        if (!rr || rr.text !== text) { if (done) done(); return; }  // stale
+        rr.parsed = res; rr.count = res.count; rr.parsing = false;
+        rr.parseError = '';
+        patchCounts(); if (done) done();
+      })
+      .withFailureHandler(function (e) {
+        var rr = findRole(roleName);
+        // Keep the last good preview rather than zeroing the count — but record
+        // that it is STALE. Silently keeping it let the review screen show a
+        // count the server never agreed to, while send() shipped the full text.
+        if (rr) { rr.parsing = false; rr.parseError = err(e); }
+        patchCounts(); if (done) done();
+      })
+      .parseUsers(text);
+  }
+
+  function findRole(name) {
+    for (var i = 0; i < S.roles.length; i++) if (S.roles[i].name === name) return S.roles[i];
+    return null;
+  }
+
+  // =====================================================================
+  // Derived values
+  // =====================================================================
+  function filledRoles() {
+    return S.roles.filter(function (r) { return (r.count || 0) > 0; });
+  }
+  function totalUsers() {
+    return filledRoles().reduce(function (a, r) { return a + r.count; }, 0);
+  }
+  function selectedSectionFulls() {
+    if (!S.course) return [];
+    return S.secIdx
+      .slice()
+      .sort(function (a, b) { return a - b; })
+      .map(function (i) { return S.course.sections[i].section_full; })
+      .filter(Boolean);
+  }
+  function sectionsTextLines() {
+    return S.sectionsText.split(/[\r\n,;]+/)
+      .map(function (s) { return s.trim(); })
+      .filter(Boolean);
+  }
+  function blockerText() {
+    // A role whose last check failed has a count the server never produced, so
+    // the review screen would be lying about what is about to be sent.
+    var bad = S.roles.filter(function (r) { return r.parseError; })[0];
+    if (bad) return 'Could not check the ' + bad.name.toLowerCase() +
+      ' list. Edit it or press Review again.';
+    if (S.unverified) {
+      if (!sectionsTextLines().length) return 'Type at least one section.';
+    } else {
+      if (!S.secIdx.length) return 'Pick at least one section.';
+      if (!selectedSectionFulls().length) return 'Those sections have no section code in the sheet.';
+    }
+    if (!S.roles.length) return 'Add a role and paste its users.';
+    if (!totalUsers()) return 'Paste at least one user.';
+    return '';
+  }
+  function anyParsing() {
+    return S.roles.some(function (r) { return r.parsing; });
+  }
+  function hasRequest() { return !!(S.course || S.unverified); }
+
+  // =====================================================================
+  // View routing. A full rebuild only happens when the view shape changes,
+  // so typing never destroys the input that is being typed into.
+  // =====================================================================
+  function viewName() {
+    // Any bootstrap failure is terminal: roles must match CONFIG.ROLES exactly,
+    // so without getBootstrap there is nothing safe to render.
+    if (S.bootError) return 'error';
+    if (!S.boot || !S.term) return 'booting';
+    if (S.screen === 'confirm') return 'confirm';
+    if (S.screen === 'sent') return 'sent';
+    return (!S.query && !hasRequest()) ? 'home' : 'results';
+  }
+
+  function render() {
+    var v = viewName();
+    if (v !== lastView) {
+      clear(root);
+      root.appendChild(viewFor(v));
+      lastView = v;
+      if (v === 'home' || v === 'results') focusSearch();
+    } else if (v === 'results') {
+      patchResults();
+      patchModal();
+    } else {
+      clear(root);
+      root.appendChild(viewFor(v));
+    }
+  }
+  function forceRender() { lastView = null; render(); }
+
+  function viewFor(v) {
+    if (v === 'error')   return errorView();
+    if (v === 'booting') return bootingView();
+    if (v === 'home')    return homeView();
+    if (v === 'results') return resultsView();
+    if (v === 'confirm') return confirmView();
+    return sentView();
+  }
+
+  function focusSearch() {
+    var i = $('q');
+    if (!i) return;
+    i.focus();
+    try { i.setSelectionRange(i.value.length, i.value.length); } catch (e) {}
+  }
+
+  // =====================================================================
+  // Views
+  // =====================================================================
+  function bootingView() {
+    return h('div', { 'class': 'se se-home' },
+      h('h1', { 'class': 'se-word' }, h('span', { 'class': 'lbl' }, 'course selector')),
+      h('div', { 'class': 'loading' }, h('span', { 'class': 'spinner' }), 'Loading terms…'));
+  }
+
+  function errorView() {
+    return h('div', { 'class': 'shell' },
+      mast('Request users be added to a Blackboard course.'),
+      Card({ title: 'Cannot start', children: h('div', { 'class': 'errbar' }, S.bootError) }));
+  }
+
+  function mast(sub, title) {
+    return h('div', { 'class': 'mast' },
+      h('div', { 'class': 'bar' }),
+      h('h1', null, title || 'Bulk User Processor'),
+      h('p', null, sub));
+  }
+
+  function termSeg() {
+    return Seg({
+      options: S.terms.map(function (t) { return { value: t.sheet, label: t.label }; }),
+      value: S.term ? S.term.sheet : null,
+      onChange: setTerm
+    });
+  }
+
+  function setTerm(sheet) {
+    if (S.term && S.term.sheet === sheet) return;
+    for (var i = 0; i < S.terms.length; i++) if (S.terms[i].sheet === sheet) S.term = S.terms[i];
+    // A course belongs to a term tab; it cannot survive the switch. Roles and
+    // their user lists are independent of the term, so they are kept.
+    S.course = null; S.secIdx = []; S.unverified = false; S.unverifiedCode = '';
+    S.sectionsText = ''; S.formOpen = false; S.openRole = null;
+    S.results = []; S.total = 0; S.searchError = ''; S.courseError = '';
+    // Retire any course load still in flight for the OLD term. Without this the
+    // reply lands, applyCourse() reopens the panel, and the header labels a
+    // Fall course as Spring — which then fails server-side on send.
+    courseSeq++;
+    S.loadingCourse = '';
+    // Results belong to the term they were searched in.
+    S.resultsFor = null; S.active = 0; pendingEnter = false;
+    // Course objects are per-term too; without this a long-lived tab can serve
+    // one from before a mid-session sheet edit.
+    courseCache = {};
+    forceRender();
+    if (S.query.trim()) runSearch();
+  }
+
+  function searchBox(withClear) {
+    var input = h('input', {
+      type: 'text', id: 'q', value: S.query, autocomplete: 'off', spellcheck: 'false',
+      'aria-label': 'Search courses',
+      placeholder: withClear ? 'Course code, title, or section'
+                             : 'Course code, title, or section — JD 724, contracts, LAW JD 724 A1',
+      oninput: function (e) {
+        S.query = e.target.value;
+        S.active = 0;
+        var v = viewName();
+        if (v !== lastView) { render(); } else { patchResults(); }
+        scheduleSearch();
+      },
+      onkeydown: function (e) {
+        if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+          if (!S.results.length) return;
+          e.preventDefault();
+          var step = e.key === 'ArrowDown' ? 1 : -1;
+          S.active = (S.active + step + S.results.length) % S.results.length;
+          patchResults();
+          var row = document.querySelector('.res.active');
+          if (row && row.scrollIntoView) row.scrollIntoView({ block: 'nearest' });
+        } else if (e.key === 'Enter') {
+          e.preventDefault();
+          // Hold the keypress until the answer for THIS query arrives, rather
+          // than opening whatever the previous query returned.
+          if (!resultsAreCurrent()) {
+            pendingEnter = true;
+            clearTimeout(searchTimer);
+            runSearch();
+            return;
+          }
+          enterPick();
+        } else if (e.key === 'Escape') {
+          // The modal owns Escape while it is open — otherwise dismissing it
+          // would also wipe the query and results behind it.
+          if (S.formOpen && S.screen === 'search') return;
+          clearQuery();
+        }
+      }
+    });
+    return h('div', { 'class': 'se-box' },
+      h('span', { 'class': 'ic' }, '⌕'),
+      input,
+      withClear ? h('span', {
+        'class': 'clr', title: 'Clear', role: 'button', tabindex: '0',
+        onclick: clearQuery,
+        onkeydown: activateOnKey(clearQuery)
+      }, '×') : null);
+  }
+
+  // When a course is picked the view stays 'results', so render() takes the
+  // patch path and never touches the input — clear its DOM value explicitly.
+  function clearQuery() {
+    clearTimeout(searchTimer);
+    searchSeq++;                     // discard anything still in flight
+    courseSeq++;                     // ...including a pending course load
+    S.query = ''; S.results = []; S.total = 0; S.searching = false;
+    S.loadingCourse = '';
+    S.resultsFor = ''; S.active = 0; pendingEnter = false;
+    S.searchError = ''; S.courseError = '';
+    var i = $('q');
+    if (i) i.value = '';
+    render();
+    focusSearch();
+  }
+
+  function homeView() {
+    return h('div', { 'class': 'se se-home' },
+      h('h1', { 'class': 'se-word' }, h('span', { 'class': 'lbl' }, 'course selector')),
+      searchBox(false),
+      h('p', { 'class': 'se-sub' },
+        'Search the ' + (S.term ? S.term.label : '') + ' course list, pick sections, ' +
+        'then paste the people who need access.'),
+      termSeg());
+  }
+
+  function resultsView() {
+    var bar = h('div', { 'class': 'se-bar' },
+      searchBox(true),
+      termSeg());
+    var body = h('div', { 'class': 'se-body' },
+      h('div', null,
+        h('p', { 'class': 'se-stats', id: 'stats', 'aria-live': 'polite' }),
+        h('div', { id: 'reslist', role: 'listbox', 'aria-label': 'Course results' }),
+        h('div', { 'class': 'kbd-hint', style: 'margin-top:18px' },
+          Kbd('↑'), Kbd('↓'), 'move', Kbd('Enter'), 'opens', Kbd('Esc'), 'clears')));
+    var wrap = h('div', { 'class': 'se' }, bar, body, h('div', { id: 'modal' }));
+    // Populate after the containers exist.
+    setTimeout(function () { patchResults(); patchModal(); }, 0);
+    return wrap;
+  }
+
+  function patchResults() {
+    var list = $('reslist'), stats = $('stats');
+    if (!list || !stats) return;
+
+    // --- stats line -----------------------------------------------------
+    clear(stats);
+    var q = S.query.trim();
+    if (S.searchError) {
+      // Do NOT claim "0 courses" — we do not know how many there are.
+      add(stats, 'Search failed.');
+    } else if (S.searching) {
+      add(stats, [h('span', { 'class': 'spinner' }), ' Searching ' + (S.term ? S.term.label : '') + '…']);
+    } else if (!q) {
+      add(stats, 'Type to search ' + (S.term ? S.term.label : '') + ' · ' +
+                 (S.term ? S.term.sheet : ''));
+    } else {
+      var shown = S.results.length;
+      var line = plural(S.total, 'course') + ' in ' + S.term.label + ' · ' + S.term.sheet;
+      if (S.total > shown) line += ' · showing ' + shown + ', keep typing to narrow';
+      add(stats, line);
+    }
+
+    // --- result rows ----------------------------------------------------
+    clear(list);
+    if (S.searchError) {
+      // A failed search is not evidence the course is missing, so the
+      // "use it anyway" escape hatch must not be offered here.
+      add(list, h('div', { 'class': 'errbar' }, S.searchError));
+      add(list, h('div', { 'class': 'actions', style: 'justify-content:center' },
+        Button({ label: 'Try again', onClick: function () { S.searchError = ''; runSearch(); } })));
+      return;
+    }
+    // A course that failed to load says nothing about the result list, so this
+    // one sits above the results instead of replacing them.
+    if (S.courseError) add(list, h('div', { 'class': 'errbar' }, S.courseError));
+    if (!q) return;
+    if (!S.results.length && !S.searching) {
+      add(list, emptyBlock(q));
+      return;
+    }
+    if (S.active >= S.results.length) S.active = 0;
+    S.results.forEach(function (r, i) { add(list, resultRow(r, q, i)); });
+  }
+
+  function emptyBlock(q) {
+    return h('div', { 'class': 'empty' },
+      h('div', null, 'Nothing in ' + S.term.label + ' matches “' + q + '”. ' +
+        'Try the course number alone, e.g. ', h('span', { 'class': 'mono' }, '724'), '.'),
+      h('div', { 'class': 'field-note', style: 'margin-top:8px' },
+        'If the course was added to the sheet very recently, reload the course ' +
+        'list before assuming it is missing.'),
+      h('div', { 'class': 'actions' },
+        Button({
+          label: S.refreshing ? 'Reloading…' : 'Reload course list',
+          disabled: S.refreshing,
+          onClick: refreshCourses
+        }),
+        Button({
+          label: 'Use “' + q + '” anyway',
+          onClick: function () { useAnyway(q); }
+        })));
+  }
+
+  // Drops the server's cached course index and searches again. The index is
+  // cached per term tab, so a course added to the sheet after the last build
+  // is invisible until something invalidates it — this is that something.
+  function refreshCourses() {
+    if (S.refreshing) return;
+    S.refreshing = true;
+    courseCache = {};
+    patchResults();
+    google.script.run
+      .withSuccessHandler(function (terms) {
+        S.refreshing = false;
+        if (terms && terms.length) {
+          S.terms = terms;
+          var still = terms.filter(function (t) { return t.sheet === S.term.sheet; })[0];
+          S.term = still || terms[0];
+        }
+        S.resultsFor = null;
+        if (S.query.trim()) runSearch(); else patchResults();
+      })
+      .withFailureHandler(function (e) {
+        S.refreshing = false;
+        S.courseError = err(e);
+        patchResults();
+      })
+      .refreshCourses();
+  }
+
+  // The "course not in the sheet" escape hatch. The server honours
+  // unverified===true by fabricating the course and subject-prefixing
+  // the email [UNVERIFIED]; offering the choice is entirely our job.
+  function useAnyway(q) {
+    S.unverified = true;
+    S.unverifiedCode = q;
+    S.typed = q;
+    S.course = null;
+    S.secIdx = [];
+    S.formOpen = true;
+    render();
+  }
+
+  function resultRow(r, q, rowIndex) {
+    var selected = S.course && S.course.course_id === r.course_id;
+    // r.credits already reads "3 credits" / "Var credits" straight from the sheet.
+    var crumbBits = [r.program, r.credits, plural(r.sectionCount, 'section')].filter(Boolean);
+    var loading = S.loadingCourse === r.course_id;
+
+    var links;
+    if (r.sections && r.sections.length) {
+      // A section can occupy two rows when it meets on two patterns (LAW JD 892
+      // F1 does). Those rows share a section_full, so both the "is it ticked?"
+      // test and the click target have to go by INDEX — matching on the string
+      // made the second row untickable and lit both links at once.
+      links = h('div', { 'class': 'links' }, r.sections.map(function (s, si) {
+        var on = selected && s.section_full && S.secIdx.indexOf(si) >= 0;
+        return h('a', {
+          href: '#', 'class': on ? 'on' : '',
+          title: s.section_full ? (s.meta || '') : 'This section has no section code in the sheet',
+          onclick: function (e) {
+            e.preventDefault(); e.stopPropagation();
+            if (!s.section_full) return;
+            pickCourse(r.course_id, si);
+          }
+        }, h('b', null, s.section_code || '—'), h('span', null, s.meta || ''));
+      }));
+    } else {
+      // Older Code.gs without per-result sections: the modal still offers them.
+      links = h('div', { 'class': 'links none' }, 'Open to choose sections');
+    }
+
+    return h('div', {
+      'class': ['res', selected ? 'sel' : '', rowIndex === S.active ? 'active' : ''].filter(Boolean).join(' '),
+      role: 'option', 'aria-selected': rowIndex === S.active ? 'true' : 'false',
+      tabindex: '-1',
+      onclick: function () { pickCourse(r.course_id, null, r.preselect); }
+    },
+      h('div', { 'class': 'crumb' }, crumbBits.join(' · ')),
+      h('p', { 'class': 't' }, highlight(r.course_id + ' · ' + r.title, q),
+        loading ? h('span', { 'class': 'spinner', style: 'margin-left:8px' }) : null),
+      links);
+  }
+
+  // =====================================================================
+  // The request modal
+  // =====================================================================
+  function patchModal() {
+    var m = $('modal');
+    if (!m) return;
+    clear(m);
+    if (!hasRequest() || !S.formOpen) return;
+    m.appendChild(modalView());
+    var ta = m.querySelector('textarea[data-autofocus]');
+    if (ta) { ta.focus(); try { ta.setSelectionRange(ta.value.length, ta.value.length); } catch (e) {} }
+  }
+
+  // Closing the request discards it. There is no saved draft: a half-built
+  // request that outlived its panel is a stale-state trap, and the search
+  // stays where it was so picking again is one click.
+  function closeForm() {
+    // A course load still in flight would otherwise reopen the panel the user
+    // just dismissed.
+    courseSeq++;
+    S.loadingCourse = '';
+    S.formOpen = false;
+    S.openRole = null;
+    S.course = null;
+    S.secIdx = [];
+    S.unverified = false;
+    S.unverifiedCode = '';
+    S.sectionsText = '';
+    S.roles = [];
+    S.notes = '';
+    S.courseError = '';
+    render();
+  }
+
+  function modalView() {
+    var body = [];
+
+    // --- course ---------------------------------------------------------
+    body.push(h('div', { 'class': 'rq-course' },
+      h('span', { 'class': 'mono' }, S.course ? S.course.course_id : S.unverifiedCode),
+      h('span', { 'class': 'rq-title' },
+        S.course ? S.course.title : 'Not found in ' + S.term.sheet + ' — will be sent unverified')));
+
+    if (S.unverified) {
+      body.push(h('div', { 'class': 'warnbar', style: 'margin-top:12px' },
+        'This course is not in ' + S.term.sheet + '. The request will be emailed with an ' +
+        '[UNVERIFIED] subject and the sections exactly as you type them.'));
+    }
+
+    // --- sections -------------------------------------------------------
+    body.push(sectionsBlock());
+
+    // --- roles ----------------------------------------------------------
+    body.push(h('div', { 'class': 'rq-block' },
+      h('div', { 'class': 'sechead' },
+        h('span', { 'class': 'lbl' }, 'Roles'),
+        h('span', { 'class': 'count', id: 'usercount' }, userCountText())),
+      h('div', { 'class': 'rq-roles', id: 'rolelist' }, roleRows())));
+
+    // --- notes ----------------------------------------------------------
+    body.push(h('div', { 'class': 'rq-block' },
+      Field({
+        label: 'Notes', hint: '(optional)',
+        children: h('input', {
+          type: 'text', id: 'notes', value: S.notes,
+          placeholder: 'e.g. add before Monday, cross-listed section',
+          autocomplete: 'off',
+          oninput: function (e) { S.notes = e.target.value; }
+        })
+      })));
+
+    // --- review ---------------------------------------------------------
+    var blocked = blockerText();
+    body.push(h('div', { 'class': 'actions', style: 'margin-top:18px' },
+      Button({
+        variant: 'primary', disabled: !!blocked || S.reviewing, id: 'reviewbtn',
+        style: 'width:100%;justify-content:center',
+        onClick: goReview,
+        children: S.reviewing
+          ? [h('span', { 'class': 'spinner on-brand' }), ' Checking users…']
+          : reviewLabel()
+      })));
+    if (blocked) body.push(h('p', { 'class': 'blocker' }, blocked));
+
+    var card = Card({
+      title: 'Your request',
+      sub: S.term.label,
+      actions: Button({ size: 'sm', label: 'Close', onClick: closeForm }),
+      children: body
+    });
+
+    // A click only counts as "outside" when the press AND the release both
+    // landed on the backdrop. `click` fires on the nearest common ancestor of
+    // the two, so selecting text in a textarea and releasing past the panel's
+    // edge used to target .ov and silently discard the whole request — every
+    // pasted address with it.
+    var pressedOnBackdrop = false;
+    return h('div', {
+      'class': 'ov',
+      onmousedown: function (e) { pressedOnBackdrop = (e.target === e.currentTarget); },
+      onclick: function (e) {
+        if (pressedOnBackdrop && e.target === e.currentTarget) closeForm();
+        pressedOnBackdrop = false;
+      }
+    }, h('div', {
+      'class': 'kp', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Your request',
+      onmousedown: function (e) { e.stopPropagation(); },
+      onclick: function (e) { e.stopPropagation(); }
+    }, card));
+  }
+
+  function reviewLabel() {
+    var n = totalUsers();
+    return n ? 'Review & send · ' + peopleCount(n) : 'Review & send';
+  }
+  function userCountText() {
+    var n = totalUsers();
+    return n ? peopleCount(n) : '';
+  }
+  function secCountText() {
+    if (S.unverified) return plural(sectionsTextLines().length, 'line');
+    return S.course ? S.secIdx.length + ' of ' + S.course.sections.length : '';
+  }
+
+  function sectionsBlock() {
+    var inner;
+    if (S.unverified) {
+      inner = h('div', { 'class': 'rq-unver' },
+        h('textarea', {
+          placeholder: 'One section per line, e.g. LAW JD 724 A1',
+          spellcheck: 'false',
+          oninput: function (e) {
+            S.sectionsText = e.target.value;
+            patchCounts();
+          }
+        }, S.sectionsText),
+        h('div', { 'class': 'field-note' },
+          'Typed exactly as entered — nothing is checked against the sheet.'));
+    } else {
+      // One section can occupy two rows when it meets on two patterns, and both
+      // rows carry the same code — two buttons reading "F1" are impossible to
+      // tell apart, so the meeting time is appended to break the tie.
+      var codeCount = {};
+      S.course.sections.forEach(function (s) {
+        var c = s.section_code || '';
+        codeCount[c] = (codeCount[c] || 0) + 1;
+      });
+      inner = h('div', { 'class': 'choices' }, S.course.sections.map(function (s, i) {
+        var on = S.secIdx.indexOf(i) >= 0;
+        var usable = !!s.section_full;
+        var label = s.section_code ||
+          (s.section_full ? s.section_full : 'Section ' + (i + 1));
+        if (s.section_code && codeCount[s.section_code] > 1) {
+          var when = s.meeting_tba
+            ? 'TBA'
+            : [s.days, [s.start_time, s.end_time].filter(Boolean).join('–')]
+                .filter(Boolean).join(' ');
+          label = label + (when ? ' · ' + when : ' · #' + (i + 1));
+        }
+        return Button({
+          size: 'sm',
+          variant: on ? 'primary' : undefined,
+          disabled: !usable,
+          title: usable
+            ? [s.days, s.meeting_tba ? 'TBA' : [s.start_time, s.end_time].filter(Boolean).join('–'),
+               s.instructors, s.room ? (s.building || '') + ' ' + s.room : '']
+                .filter(Boolean).join(' · ')
+            : 'No section code in the sheet — cannot be requested',
+          label: label,
+          onClick: function (e) {
+            toggleSection(i);
+            // Restyle just this button. Rebuilding the panel here would throw
+            // away scroll position, the notes field and any open paste box.
+            var on = S.secIdx.indexOf(i) >= 0;
+            e.currentTarget.className =
+              ['btn', on ? 'btn-primary' : 'btn-ghost', 'btn-sm'].join(' ');
+            patchCounts();
+          }
+        });
+      }));
+    }
+    return h('div', { 'class': 'rq-block' },
+      h('div', { 'class': 'sechead' },
+        h('span', { 'class': 'lbl' }, 'Sections'),
+        h('span', { 'class': 'count', id: 'seccount' }, secCountText())),
+      inner);
+  }
+
+  // One role row. Built per-role so a single row can be swapped in place
+  // rather than re-rendering the whole panel.
+  function roleRowNode(r) {
+    if (S.openRole !== r.name) {
+      return h('div', {
+        'class': 'rq-role',
+        onclick: function () { openRole(r.name); }
+      },
+        h('span', { 'class': 'n' }, r.name),
+        // Stable wrapper: its contents swap between spinner and pill, so the
+        // in-place patch always has something to find.
+        h('span', { 'class': 'rstat' }, roleStatus(r)),
+        h('span', {
+          'class': 'x', title: 'Remove role', role: 'button', tabindex: '0',
+          onclick: function (e) { e.stopPropagation(); removeRole(r.name); },
+          onkeydown: activateOnKey(function (e) { e.stopPropagation(); removeRole(r.name); })
+        }, '×'));
+    }
+    return h('div', { 'class': 'rq-role open' },
+      h('div', { 'class': 'rq-role-hd' },
+        h('span', { 'class': 'n' }, r.name),
+        h('span', { 'class': 'count' },
+          r.parsing ? 'checking…' : (r.count ? peopleCount(r.count) : ''))),
+      h('textarea', {
+        placeholder: 'BU emails or usernames — commas or one per line',
+        spellcheck: 'false', 'data-autofocus': 'true',
+        oninput: function (e) {
+          r.text = e.target.value;
+          scheduleParse(r.name);
+        }
+      }, r.text),
+      h('div', { 'class': 'status' }, invalidNote(r)),
+      h('div', { 'class': 'actions', style: 'margin-top:8px' },
+        Button({
+          size: 'sm', variant: 'primary', label: 'Done',
+          onClick: function () { closeRole(r.name); }
+        }),
+        // Remove only appears once the role has been added for real. On a
+        // role you are creating right now there is nothing yet to remove.
+        r.created
+          ? Button({ size: 'sm', label: 'Remove', onClick: function () { removeRole(r.name); } })
+          : null));
+  }
+
+  function addRowNode() {
+    var addable = addableRoles();
+    if (!addable.length) return null;
+    return h('div', { 'class': 'rq-role add' },
+      h('span', { 'class': 'n', style: 'flex:0 0 auto' }, '+ Add'),
+      h('div', { 'class': 'choices' }, addable.map(function (name) {
+        return Button({ size: 'sm', label: name, onClick: function () { addRole(name); } });
+      })));
+  }
+
+  function roleRows() {
+    var out = S.roles.map(roleRowNode);
+    var addRow = addRowNode();
+    if (addRow) out.push(addRow);
+    return out;
+  }
+
+  // --- surgical role updates -------------------------------------------
+  function focusTextarea(scope) {
+    if (!scope || !scope.querySelector) return;
+    var ta = scope.querySelector('textarea[data-autofocus]');
+    if (!ta) return;
+    ta.focus();
+    try { ta.setSelectionRange(ta.value.length, ta.value.length); } catch (e) {}
+  }
+
+  function roleIndex(name) {
+    for (var i = 0; i < S.roles.length; i++) if (S.roles[i].name === name) return i;
+    return -1;
+  }
+
+  /** Swap one role's row in place. Everything else in the panel is untouched. */
+  function replaceRoleRow(name) {
+    var list = $('rolelist');
+    if (!list) return null;
+    var idx = roleIndex(name);
+    if (idx < 0) return null;
+    var old = list.children[idx];
+    if (!old) return null;
+    var fresh = roleRowNode(S.roles[idx]);
+    list.replaceChild(fresh, old);
+    return fresh;
+  }
+
+  /** Adding or removing a role changes the row set, so rebuild just the list. */
+  function rebuildRoleList() {
+    var list = $('rolelist');
+    if (!list) { patchModal(); return; }
+    clear(list);
+    add(list, roleRows());
+    focusTextarea(list);
+    patchCounts();
+  }
+
+  function openRole(name) {
+    var prev = S.openRole;
+    if (prev === name) return;
+    S.openRole = name;
+    if (prev) { markCreated(prev); replaceRoleRow(prev); }
+    focusTextarea(replaceRoleRow(name));
+  }
+
+  // A role counts as created once the user has moved on from adding it — by
+  // any route, not just the Done button. Otherwise a role that already holds
+  // users can come back missing its Remove button.
+  function markCreated(name) {
+    var r = findRole(name);
+    if (r) r.created = true;
+  }
+
+  function closeRole(name) {
+    if (S.openRole !== name) return;
+    S.openRole = null;
+    markCreated(name);
+    runParse(name);
+    replaceRoleRow(name);
+  }
+
+  function addRole(name) {
+    S.roles.push({
+      name: name, text: '', count: 0, parsed: null, parsing: false,
+      created: false   // no Remove button until this role has been completed
+    });
+    S.openRole = name;
+    rebuildRoleList();
+  }
+
+  function roleStatus(r) {
+    if (r.parsing) return h('span', { 'class': 'spinner' });
+    // A failed check leaves r.count showing the PREVIOUS text's total, so say
+    // so rather than presenting a stale number as current.
+    if (r.parseError) return Pill('attn', 'not checked');
+    return Pill(r.count ? 'ready' : 'attn', r.count ? r.count + ' added' : 'no users yet');
+  }
+
+  // Every finding is reported, not just the highest-priority one — the email
+  // reports all of them, and the two should not disagree.
+  function invalidNote(r) {
+    var p = r.parsed, dom = (S.boot && S.boot.domain) || 'bu.edu', out = [];
+    if (r.parseError) {
+      return h('span', { style: 'color:var(--bad)' },
+        'Could not check this list: ' + r.parseError + ' Edit it to try again.');
+    }
+    if (!p) return h('span', null, 'Bare usernames get @' + dom + '.');
+    if (p.invalid && p.invalid.length) {
+      out.push(h('span', { style: 'color:var(--bad)' },
+        plural(p.invalid.length, 'entry') + ' could not be read: ' +
+        p.invalid.slice(0, 3).map(function (x) { return x.raw; }).join(', ') +
+        (p.invalid.length > 3 ? '…' : '')));
+    }
+    if (p.foreign && p.foreign.length) {
+      out.push(h('span', { style: 'color:var(--warn)' },
+        plural(p.foreign.length, 'address') + ' not @' + dom +
+        ' — flagged in the email, not rejected.'));
+    }
+    if (p.duplicates && p.duplicates.length) {
+      out.push(h('span', null, plural(p.duplicates.length, 'duplicate') + ' dropped.'));
+    }
+    // Words read as part of a display name ("Jane Doe <jdoe@bu.edu>"). Shown so
+    // that a real username mistaken for a surname is visible rather than just
+    // missing from the count.
+    if (p.ignored && p.ignored.length) {
+      out.push(h('span', null,
+        'read as ' + (p.ignored.length === 1 ? 'a name' : 'names') + ', not ' +
+        (p.ignored.length === 1 ? 'an account' : 'accounts') + ': ' +
+        p.ignored.slice(0, 4).join(', ') + (p.ignored.length > 4 ? '…' : '')));
+    }
+    if (!out.length) out.push(h('span', null, 'Bare usernames get @' + dom + '.'));
+    return h('span', { style: 'display:flex;flex-direction:column;gap:3px' }, out);
+  }
+
+  function addableRoles() {
+    var have = S.roles.map(function (r) { return r.name; });
+    return ((S.boot && S.boot.roles) || []).filter(function (n) { return have.indexOf(n) < 0; });
+  }
+
+  function removeRole(name) {
+    S.roles = S.roles.filter(function (r) { return r.name !== name; });
+    if (S.openRole === name) S.openRole = null;
+    rebuildRoleList();
+  }
+
+  // Patch the numbers without rebuilding textareas (which would lose focus).
+  function patchCounts() {
+    var uc = $('usercount'), sc = $('seccount'), rb = $('reviewbtn');
+    if (uc) { clear(uc); add(uc, userCountText()); }
+    if (sc) { clear(sc); add(sc, secCountText()); }
+
+    // Role pills / counts, in place.
+    var list = $('rolelist');
+    if (list) {
+      S.roles.forEach(function (r, i) {
+        var row = list.children[i];
+        if (!row) return;
+        if (row.classList.contains('open')) {
+          var c = row.querySelector('.rq-role-hd .count');
+          if (c) { clear(c); add(c, r.parsing ? 'checking…' : (r.count ? peopleCount(r.count) : '')); }
+          var st = row.querySelector('.status');
+          if (st) { clear(st); add(st, invalidNote(r)); }
+        } else {
+          var stat = row.querySelector('.rstat');
+          if (stat) { clear(stat); add(stat, roleStatus(r)); }
+        }
+      });
+    }
+
+    if (rb) {
+      var blocked = blockerText();
+      rb.disabled = !!blocked || S.reviewing;
+      clear(rb);
+      add(rb, S.reviewing
+        ? [h('span', { 'class': 'spinner on-brand' }), ' Checking users…']
+        : reviewLabel());
+      var p = rb.parentNode.parentNode.querySelector('.blocker');
+      if (blocked && !p) {
+        rb.parentNode.parentNode.appendChild(h('p', { 'class': 'blocker' }, blocked));
+      } else if (blocked && p) {
+        clear(p); add(p, blocked);
+      } else if (!blocked && p) {
+        p.parentNode.removeChild(p);
+      }
+    }
+    patchResults();
+  }
+
+  // =====================================================================
+  // Review + send
+  // =====================================================================
+  function goReview() {
+    // Re-parse every role server-side before showing the review, so the
+    // counts and username lists on screen are the ones the server will use.
+    if (S.reviewing) return;
+    S.reviewing = true;
+    patchCounts();
+    var pending = S.roles.length;
+    if (!pending) { S.reviewing = false; patchCounts(); return; }
+    var doneCount = 0;
+    S.roles.forEach(function (r) {
+      runParse(r.name, function () {
+        doneCount++;
+        if (doneCount < pending) return;
+        S.reviewing = false;
+        if (blockerText()) { patchCounts(); return; }
+        S.screen = 'confirm';
+        if (S.openRole) markCreated(S.openRole);
+        S.openRole = null;
+        forceRender();
+      });
+    });
+  }
+
+  function confirmView() {
+    var summaryTitle = (S.course ? S.course.course_id : S.unverifiedCode);
+    // shortSection with no course falls back to the last token, which is what
+    // the server's shortSection_ does for the fabricated unverified course.
+    var secList = (S.unverified ? sectionsTextLines() : selectedSectionFulls())
+      .map(function (f) { return shortSection(f, S.course); });
+    if (secList.length) summaryTitle += ' · ' + secList.join(', ');
+
+    // The header used to repeat the roles and head-count that the card below
+    // already spells out; the term is the one thing nothing else on this
+    // screen says.
+    var termSub = S.term
+      ? S.term.label + (S.unverified ? ' · sent unverified' : '')
+      : '';
+
+    return h('div', { 'class': 'shell' },
+      mast('Check the request, then send it.', 'Review Submission'),
+      Card({ title: summaryTitle, sub: termSub }),
+      peopleCard(),
+      S.sendError ? h('div', { 'class': 'errbar' }, S.sendError) : null);
+  }
+
+  function peopleCount(n) { return n === 1 ? '1 person' : n + ' people'; }
+  function domainOf(email) {
+    var at = String(email || '').indexOf('@');
+    return at < 0 ? '' : email.slice(at + 1);
+  }
+
+  // One person. The username carries the weight; the domain is shown only when
+  // it is NOT the default, so the exceptions are what catch the eye.
+  function personChip(u) {
+    var foreign = !!u.foreign;
+    return h('span', {
+      'class': 'person' + (foreign ? ' foreign' : ''),
+      title: u.email + (foreign ? ' — not @' + S.boot.domain : '')
+    },
+      h('span', { 'class': 'u' }, u.username),
+      foreign ? h('span', { 'class': 'd' }, '@' + domainOf(u.email)) : null);
+  }
+
+  /**
+   * The people being submitted, grouped by role. This is the thing the
+   * submitter is actually checking, so it gets its own card rather than a
+   * comma-joined string in a table row.
+   */
+  function peopleCard() {
+    var roles = filledRoles();
+    var total = totalUsers();
+    var foreignTotal = roles.reduce(function (a, r) {
+      return a + ((r.parsed && r.parsed.foreign || []).length);
+    }, 0);
+
+    var groups = roles.map(function (r) {
+      var users = (r.parsed && r.parsed.users) || [];
+      return h('div', { 'class': 'rgroup' },
+        h('div', { 'class': 'rgroup-hd' },
+          h('span', { 'class': 'rname' }, r.name),
+          h('span', { 'class': 'count' }, peopleCount(users.length))),
+        h('div', { 'class': 'people' }, users.map(personChip)));
+    });
+
+    if (foreignTotal) {
+      groups.push(h('div', { 'class': 'warnbar', style: 'margin:12px 0 0' },
+        peopleCount(foreignTotal) + ' outside @' + S.boot.domain +
+        ' (highlighted above). They are flagged in the email, not rejected.'));
+    }
+
+    return Card({
+      title: 'Who’s being added',
+      sub: peopleCount(total) + ' across ' + plural(roles.length, 'role'),
+      // Both ways out of the review screen live here: back to the form, or send.
+      actions: [
+        Button({
+          size: 'sm', label: 'Edit', disabled: S.sending,
+          onClick: function () {
+            S.screen = 'search'; S.formOpen = true; S.sendError = ''; forceRender();
+          }
+        }),
+        Button({
+          variant: 'primary', size: 'sm', disabled: S.sending,
+          onClick: send,
+          children: S.sending
+            ? [h('span', { 'class': 'spinner on-brand' }), ' Sending…']
+            : 'Submit'
+        })
+      ],
+      children: groups
+    });
+  }
+
+  function send() {
+    if (S.sending) return;
+    S.sending = true; S.sendError = '';
+    forceRender();
+    var payload = {
+      term: S.term.sheet,
+      courseInput: S.typed || (S.course ? S.course.course_id : S.unverifiedCode),
+      courseId: S.course ? S.course.course_id : '',
+      unverified: S.unverified === true,   // must be a real boolean
+      sections: S.unverified ? [] : selectedSectionFulls(),
+      // Indices disambiguate two rows that share a section_full; the strings
+      // above stay for readability and as the server's fallback.
+      sectionIdx: S.unverified ? [] : S.secIdx.slice().sort(function (a, b) { return a - b; }),
+      sectionsText: S.unverified ? S.sectionsText : '',
+      blocks: filledRoles().map(function (r) {
+        return { role: r.name, usersRaw: r.text };
+      }),
+      notes: S.notes,                       // read live, so late edits are not lost
+      submitterFallback: ''
+    };
+    google.script.run
+      .withSuccessHandler(function (res) {
+        S.sending = false;
+        S.sent = res;
+        S.screen = 'sent';
+        forceRender();
+      })
+      .withFailureHandler(function (e) {
+        S.sending = false;
+        S.sendError = err(e);
+        forceRender();
+      })
+      .submitRequest(payload);
+  }
+
+  function sentView() {
+    var res = S.sent || {};
+    var code = S.course ? S.course.course_id : S.unverifiedCode;
+    var secs = (S.unverified ? sectionsTextLines() : selectedSectionFulls())
+      .map(function (f) { return shortSection(f, S.course); });
+    var line = peopleCount(res.count || 0) + ' · ' +
+      filledRoles().map(function (r) { return r.name; }).join(', ') + ' · ' +
+      code + (secs.length ? ' ' + secs.join(', ') : '');
+
+    return h('div', { 'class': 'shell' },
+      mast('Request users be added to a Blackboard course.'),
+      Card({
+        children: h('div', { 'class': 'done' },
+          h('div', { 'class': 'tick' }, '✓'),
+          h('h2', null, res.duplicate ? 'Already sent' : 'Request sent'),
+          h('p', null, line),
+          res.duplicate
+            ? h('p', null, 'This exact request went out a moment ago, so no second email was sent.')
+            : h('p', null, 'Delivered to ' + (res.sentTo || (S.boot && S.boot.notify) || '')+ '.'),
+          h('p', { style: 'margin-top:14px' }, 'Submission ',
+            h('span', { 'class': 'sid' }, res.submissionId || '')),
+          h('div', { 'class': 'actions', style: 'justify-content:center;margin-top:22px' },
+            Button({
+              variant: 'primary', label: 'Submit another request',
+              onClick: startOver
+            })))
+      }));
+  }
+
+  // One way out of the sent screen: a clean slate. The term is kept, since
+  // that is the one answer a second request almost always repeats.
+  function startOver() {
+    S.screen = 'search';
+    S.query = ''; S.typed = '';
+    // A second request should see the sheet as it is now, not as it was when
+    // the first one was built.
+    courseCache = {};
+    courseSeq++; searchSeq++; pendingEnter = false;
+    S.resultsFor = null; S.active = 0; S.loadingCourse = '';
+    S.results = []; S.total = 0;
+    S.searchError = ''; S.courseError = '';
+    S.course = null; S.secIdx = [];
+    S.unverified = false; S.unverifiedCode = ''; S.sectionsText = '';
+    S.roles = []; S.openRole = null;
+    S.notes = '';
+    S.formOpen = false;
+    S.sent = null; S.sendError = '';
+    forceRender();
+  }
+
+  // =====================================================================
+  // Global keys
+  // =====================================================================
+  document.addEventListener('keydown', function (e) {
+    if (e.key !== 'Escape') return;
+    if (S.formOpen && S.screen === 'search') { closeForm(); }
+  });
+
+  render();
+  boot();
+})();
+</script>
